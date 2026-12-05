@@ -173,7 +173,7 @@ function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.class
 
 /* ================= estado ================= */
 const KEY = 'lotolab-v1';
-const VERSAO = 29; // acompanha o cache do sw.js (lotolab-v29)
+const VERSAO = 30; // acompanha o cache do sw.js (lotolab-v30)
 const DEF = () => ({ draws: [], rounds: [], score: {}, bt: null, prevs: [], cfg: { jogos: 2, preco: 3.5, p11: 7, p12: 14, p13: 35, p14: 1500, p15: 1500000, janela: 20, prevFix: 13, limite: 0, fecha: 20, fechaVesp: 22 } });
 const okData = v => typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v : null;
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -182,7 +182,7 @@ function limpa(o) {
   const N = (v, d = 0) => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(+v) ? +v : d;
   const I = (v, d = 0) => Math.trunc(N(v, d)), out = DEF(), obj = x => x && typeof x === 'object' && !Array.isArray(x), arr = x => Array.isArray(x) ? x : [];
   if (!obj(o)) return out;
-  const IDS = ['aleat', 'padrao', 'quentes', 'frios', 'recentes', 'atrasados', 'ordem', 'parceiras', 'sequencia', 'previsao'], sid = v => IDS.includes(v) ? v : 'padrao';
+  const IDS = ['aleat', 'padrao', 'quentes', 'frios', 'recentes', 'atrasados', 'ordem', 'parceiras', 'sequencia', 'previsao', 'cobertura'], sid = v => IDS.includes(v) ? v : 'padrao';
   const mask = v => { const m = I(v, -1); return m > 0 && m < (1 << 25) && pop(m) === 15 ? m : null; };
   const sc = x => obj(x) ? { j: Math.max(0, I(x.j)), h: [0, 1, 2, 3, 4].map(i => Math.max(0, I(arr(x.h)[i]))), s: Math.max(0, I(x.s)), js: Math.max(0, I(x.js)), c: Math.max(0, I(x.c)) } : null;
   const scs = x => { const r = {}; if (obj(x)) for (const k of IDS) { const v = sc(x[k]); if (v) r[k] = v; } return r; };
@@ -274,7 +274,8 @@ const STRATS = [
   { id: 'ordem', nome: 'Ordem de saída', lab: true, desc: 'Laboratório: favorece as dezenas que mais costumam sair entre as 5 primeiras bolas do sorteio. Precisa da ordem de saída (vem da API e, às vezes, da planilha); sem ela, joga como Padrões típicos.', filtro: true, w: h => h.nO >= 30 ? zw([0, ...Array.from({ length: 25 }, (_, i) => h.cO[i + 1] ? h.o5[i + 1] / h.cO[i + 1] : 1 / 3)], .8) : null },
   { id: 'parceiras', nome: 'Dezenas parceiras', lab: true, desc: 'Laboratório: monta cada jogo com dezenas que mais saem juntas no mesmo sorteio (se escolheu o 07, puxa as parceiras do 07).', filtro: true, w: null, par: true },
   { id: 'sequencia', nome: 'Sequência', lab: true, desc: 'Laboratório: olha o último resultado e favorece as dezenas que, na história, mais apareceram no sorteio seguinte ao das dezenas que acabaram de sair.', filtro: true, w: h => { if (h.n < 30) return null; const v = Array(26).fill(0); for (let a = 1; a <= 25; a++) if ((h.lastMask & (1 << (a - 1))) && h.trN[a]) for (let b = 1; b <= 25; b++) v[b] += h.tr[a * 26 + b] / h.trN[a]; return zw(v, .8); } },
-  { id: 'previsao', nome: 'Em volta da previsão', desc: 'Cada jogo usa várias dezenas da previsão 🔮 (13 por padrão, ajustável em Ajustes) e completa com a beirada e outras. Fica em observação: só pode escolher seus jogos depois que a previsão provar, ao vivo, que acerta acima da sorte (100+ previsões conferidas e média acima da margem).', trava: true, filtro: true, w: null, prev: true }
+  { id: 'previsao', nome: 'Em volta da previsão', desc: 'Cada jogo usa várias dezenas da previsão 🔮 (13 por padrão, ajustável em Ajustes) e completa com a beirada e outras. Fica em observação: só pode escolher seus jogos depois que a previsão provar, ao vivo, que acerta acima da sorte (100+ previsões conferidas e média acima da margem).', trava: true, filtro: true, w: null, prev: true },
+  { id: 'cobertura', nome: 'Cobertura equilibrada', desc: 'Não prevê números: espalha os jogos para cobrir o máximo de combinações de 14 dezenas, com cada dezena aparecendo quase o mesmo número de vezes e sem filtro de padrões típicos. A média esperada continua 9,0 por jogo.', filtro: false, w: null, cob: true }
 ];
 const SN = id => (STRATS.find(s => s.id === id) || {}).nome || esc(id);
 // dezenas parceiras: "afinidade" entre a e b = quantas vezes saíram juntas, comparado com o esperado pela frequência de cada uma
@@ -302,8 +303,58 @@ function passa(m, R, h) {
   if (h.n > 0 && !ok(pop(m & h.lastMask), R.r)) return false;
   return true;
 }
+/* ================= cobertura equilibrada ================= */
+// Ideia honesta: nenhum jogo prevê o sorteio. O que dá para melhorar é
+// espalhar os jogos: cada jogo cobre 15 subconjuntos de 14 dezenas, e dois
+// jogos só repetem um subconjunto de 14 se tiverem 14 dezenas iguais.
+// Como o app já evita sobreposição acima de 12, os subconjuntos de 14
+// quase nunca se repetem. O ganho real vem de equilibrar a frequência de
+// cada dezena e de evitar jogos parecidos demais, para os jogos não
+// acertarem ou errarem todos juntos. A média esperada continua 9,0.
+function sub14Masks(m) { const r = []; for (let i = 1; i <= 25; i++) if (m & (1 << (i - 1))) r.push(m ^ (1 << (i - 1))); return r; }
+function gerarCobertura(k, excl = [], viz = []) {
+  const ex = new Set(excl), out = [], tem = new Set(), cobertos = new Set(), freq = Array(26).fill(0), vizM = viz || [];
+  while (out.length < k) {
+    let best = null, bestScore = -Infinity;
+    for (let t = 0; t < 150; t++) {
+      const m = amostra(null);
+      if (tem.has(m) || ex.has(m)) continue;
+      if (out.some(o => pop(o & m) > 12) || vizM.some(o => pop(o & m) > 12)) continue;
+      const subs = sub14Masks(m);
+      let novos = 0; for (const s of subs) if (!cobertos.has(s)) novos++;
+      let somaFreq = 0, maxOv = 0;
+      for (let i = 1; i <= 25; i++) if (m & (1 << (i - 1))) somaFreq += freq[i];
+      for (const o of out) maxOv = Math.max(maxOv, pop(o & m));
+      const score = novos * 100 - somaFreq * 2 - maxOv * 5 + Math.random() * 0.5;
+      if (score > bestScore) { bestScore = score; best = m; }
+    }
+    if (!best) break;
+    out.push(best); tem.add(best);
+    for (const s of sub14Masks(best)) cobertos.add(s);
+    for (let i = 1; i <= 25; i++) if (best & (1 << (i - 1))) freq[i]++;
+  }
+  return out;
+}
+// chance honesta de pelo menos um 14+ com N jogos: 1-(1-1/21647)^N
+// (1 jogo = 1 em 21.647 para 14+). Não é garantia de acerto.
+const P14PLUS = 1 / 21647;
+const chance14 = n => 1 - Math.pow(1 - P14PLUS, n);
+function coberturaStats(jogos) {
+  if (!jogos || !jogos.length) return null;
+  const cob = new Set(), freq = Array(26).fill(0);
+  for (const m of jogos) { for (const s of sub14Masks(m)) cob.add(s); for (let i = 1; i <= 25; i++) if (m & (1 << (i - 1))) freq[i]++; }
+  const vals = freq.slice(1);
+  return { n: jogos.length, distintos: cob.size, maxPossivel: jogos.length * 15, freq, mn: Math.min(...vals), mx: Math.max(...vals), chance: chance14(jogos.length) };
+}
+function coberturaHTML(jogos, preco) {
+  const st = coberturaStats(jogos); if (!st) return '';
+  const lista = st.freq.slice(1).map((c, i) => pad(i + 1) + ':' + c).join(' ');
+  return `<div class="conta">🎯 <b>Cobertura deste conjunto:</b> ${st.n} jogo(s) · ${st.distintos.toLocaleString('pt-BR')} subconjuntos distintos de 14 dezenas cobertos (máx. ${st.maxPossivel.toLocaleString('pt-BR')}) · cada dezena aparece de ${st.mn} a ${st.mx} vezes.<br>Chance honesta de pelo menos um 14+ com ${st.n} jogo(s): <b>≈ ${pct(st.chance)}</b> · custo ${brl(st.n * (preco || S.cfg.preco))}. <span class="mu">Isso não prevê números, não garante acerto e não muda a média esperada de 9,0 por jogo.</span><br><span class="mu" style="font-size:11.5px">Frequência por dezena — ${esc(lista)}</span></div>`;
+}
 function gerar(h, sid, k, excl = [], sc = S.score, viz = []) {
-  const st = STRATS.find(s => s.id === sid), w = st.w ? st.w(h) : null, R = st.filtro ? h.ranges() : null, P = st.prev ? consenso(h, sc) : null, L = st.par ? parMat(h) : null;
+  const st0 = STRATS.find(s => s.id === sid);
+  if (st0 && st0.cob) return gerarCobertura(k, excl, viz);
+  const st = st0, w = st.w ? st.w(h) : null, R = st.filtro ? h.ranges() : null, P = st.prev ? consenso(h, sc) : null, L = st.par ? parMat(h) : null;
   // jogos parecidos demais entre si são evitados: no máximo 12 dezenas iguais. Na "Em volta da previsão" todos usam
   // várias dezenas da previsão, então o limite acompanha (13 ou 14). Ordem de prioridade se não der para cumprir tudo:
   // 1º sem repetir jogo, 2º dentro dos filtros, 3º pouca sobreposição. Se não der, gera menos jogos (e avisa) em vez de sair dos filtros
@@ -881,6 +932,7 @@ function vJogar() {
     h += `<div class="lote"><div class="row sp"><b>Gerados às ${new Date(l.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><span><button class="lnk" onclick="selTodos(${r.id},${l.id},true)">marcar todos</button> · <button class="lnk" onclick="selTodos(${r.id},${l.id},false)">nenhum</button></span></div>
       ${js.map(([j, i], n) => `<div class="game cand ${j.sel ? 'sel' : ''}" onclick="selJ(${r.id},${l.id},${i})"><div class="lbl"><span>${j.sel ? '☑' : '☐'} Jogo ${n + 1}</span>${j.e ? `<span class="estr">${SN(j.e)}</span>` : ''}</div>${balls(j.m)}</div>`).join('')}
       ${contaHonesta(nSel, t)}
+      ${coberturaHTML(js.map(([j]) => j.m), S.cfg.preco)}
       <label class="f">🔁 Teimosinha (repetir a aposta)</label><select onchange="UI.teim[${l.id}]=+this.value;render()">${TEIM.map(v => `<option value="${v}" ${v === t ? 'selected' : ''}>${v === 1 ? 'Só este concurso' : `${v} concursos (${c} a ${c + v - 1})`}</option>`).join('')}</select>
       <button class="btn" style="margin-top:10px" ${nSel ? '' : 'disabled'} onclick="guardar(${r.id},${l.id},'salvo')">Salvar ${nSel} para apostar · ${brl(nSel * S.cfg.preco * t)}${t > 1 ? ` (🔁 ${t}×)` : ''}</button>
       <div class="grid2" style="margin-top:8px"><button class="btn sec" ${nSel ? '' : 'disabled'} onclick="guardar(${r.id},${l.id},'rasc')">Guardar como rascunho</button><button class="btn sec" onclick="descartarL(${r.id},${l.id})">Descartar</button></div></div>`;
@@ -940,7 +992,11 @@ function vAjuda() {
     <p>⚡ <b>Quentes recentes:</b> prefere os que mais saíram nos últimos ${S.cfg.janela} concursos.</p>
     <p>⏳ <b>Atrasados:</b> prefere os que estão há mais tempo sem sair. ${ex('se o 07 não sai há 6 concursos, o Atrasados gosta muito dele.')}</p>
     <p>🔮 <b>Em volta da previsão:</b> usa ${S.cfg.prevFix || 13} dos 15 números da previsão em cada jogo e completa com os da "beirada" e outros. Fica <b>em observação</b>: só pode escolher seus jogos depois que a previsão provar, ao vivo, que acerta acima da sorte.</p>
+    <p>🎯 <b>Cobertura equilibrada:</b> não prevê números. Ela espalha os jogos para cobrir o máximo de combinações de 14 dezenas, com cada dezena aparecendo quase o mesmo número de vezes e sem o filtro de padrões típicos — assim um sorteio atípico não zera a chance dela. A média esperada continua 9,0 por jogo.</p>
     <p>🧪 E mais três do <b>laboratório de padrões</b> (veja o tópico 🧪): Ordem de saída, Dezenas parceiras e Sequência.</p>`) +
+  sec('🎯 Cobertura equilibrada: o que ela faz e o que não faz', `<p><b>O que ela faz:</b> cada jogo cobre 15 combinações de 14 dezenas. A estratégia escolhe os jogos um a um, preferindo os que trazem combinações de 14 ainda não cobertas, que usam as dezenas menos usadas até ali e que são pouco parecidos com os jogos já escolhidos. Ela também não usa o filtro de padrões típicos, então não descarta jogos só porque o sorteio pode ser atípico.</p>
+    ${ex('com 10 jogos, ela cobre 150 combinações distintas de 14 dezenas. Com 100 jogos, 1.500. A chance honesta de pelo menos um 14+ é 0,046% com 10 jogos e 0,46% com 100 jogos — a conta aparece no quadro de cobertura, na aba Jogar.')}
+    <p><b>O que ela não faz:</b> não prevê números, não garante acerto de 14 e não muda a média esperada de 9,0 acertos por jogo. Para ter 50% de chance de pelo menos um 14+ num concurso seriam necessários cerca de 15.004 jogos. Ela compete no ranking como as outras: se a média dela ficar acima por muito tempo, ela faz mais jogos na mistura.</p>`) +
   sec('🧩 Mistura: como seus jogos são montados', `<p>Seus jogos não saem de uma estratégia só. O app <b>divide</b> os jogos entre elas: quem está melhor no ranking faz mais jogos, e quem está pior faz menos. A partir de 5 jogos, 1 sai do Aleatório puro, para comparação dentro da própria pasta.</p>
     ${ex('você pede 10 jogos. A tela mostra antes: "🧩 3 Mais sorteados · 2 Quentes recentes · 1 Atrasados · 1 Menos sorteados · 1 Padrões típicos · 1 Sequência · 1 Aleatório puro". Na pasta, cada jogo mostra de qual estratégia veio, e assim você vê qual acertou.')}
     <p>O app também cuida para os jogos <b>não ficarem parecidos</b> entre si: dois jogos quase nunca têm mais de 12 dezenas iguais. Por quê? Se todos os jogos gostam das mesmas dezenas, eles acertam juntos ou erram juntos. Com 200 jogos parecidos, você pode ter 10 premiados num concurso e 35 no outro. Espalhados, o normal é ficar perto de 21 em todo concurso.</p>
