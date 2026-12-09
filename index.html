@@ -173,7 +173,7 @@ function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.class
 
 /* ================= estado ================= */
 const KEY = 'lotolab-v1';
-const VERSAO = 35; // acompanha o cache do sw.js (lotolab-v35)
+const VERSAO = 36; // acompanha o cache do sw.js (lotolab-v36)
 const DEF = () => ({ draws: [], rounds: [], score: {}, bt: null, prevs: [], cfg: { jogos: 2, preco: 3.5, p11: 7, p12: 14, p13: 35, p14: 1500, p15: 1500000, janela: 20, prevFix: 13, limite: 0, fecha: 20, fechaVesp: 22 } });
 const okData = v => typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v : null;
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -1106,7 +1106,7 @@ function vJogar() {
     <p class="mu" style="margin:6px 0 12px">Os jogos são divididos entre as estratégias: quem está melhor no ranking (hoje, <b>${SN(sid)}</b>) faz mais jogos.</p>
     ${UI.bt ? `<div class="note" style="margin:0 0 10px">⏳ Calibrando o ranking com o passado… aguarde um pouco.</div>` : ''}
     <label class="f">Quantos jogos gerar</label>
-    <input type="range" id="qtdSlider" min="1" max="200" value="${qtd}" oninput="qtdLabel(this)" style="padding:0">
+    <div class="row" style="gap:8px;margin-bottom:8px">${[10, 50, 100, 200].map(n => `<button class="btn sec sm" style="flex:1" onclick="qtdLabel({value:${n}})">${n}</button>`).join('')}</div>
     <div class="row" style="flex-wrap:nowrap"><input type="number" id="qtdInput" inputmode="numeric" min="1" max="200" value="${qtd}" style="width:90px" oninput="qtdLabel(this)">
     <button class="btn" id="gbtn" onclick="gerarMais()">Gerar ${qtd} jogo(s) · ${brl(qtd * S.cfg.preco)}</button></div>
     <p class="mu mixprev" id="mixprev">🧩 ${misturaTxt(qtd)}</p>
