@@ -173,7 +173,7 @@ function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.class
 
 /* ================= estado ================= */
 const KEY = 'lotolab-v1';
-const VERSAO = 32; // acompanha o cache do sw.js (lotolab-v32)
+const VERSAO = 33; // acompanha o cache do sw.js (lotolab-v33)
 const DEF = () => ({ draws: [], rounds: [], score: {}, bt: null, prevs: [], cfg: { jogos: 2, preco: 3.5, p11: 7, p12: 14, p13: 35, p14: 1500, p15: 1500000, janela: 20, prevFix: 13, limite: 0, fecha: 20, fechaVesp: 22 } });
 const okData = v => typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v : null;
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -885,6 +885,16 @@ function fechPadrao() {
   const resto = Array.from({ length: 25 }, (_, i) => i + 1).filter(n => !ult.includes(n)).sort((a, b) => h.cnt[b] - h.cnt[a]);
   return new Set([...ult, ...resto.slice(0, 18 - ult.length)]);
 }
+function outroGrupoFech() {
+  // novo grupo de 18 sorteado pelo app, com peso pela frequência histórica
+  const h = hist(), pool = Array.from({ length: 25 }, (_, i) => i + 1), g = new Set();
+  while (g.size < 18) {
+    let tot = 0; for (const n of pool) if (!g.has(n)) tot += h.cnt[n] + 10;
+    let x = Math.random() * tot;
+    for (const n of pool) { if (g.has(n)) continue; x -= h.cnt[n] + 10; if (x <= 0) { g.add(n); break; } }
+  }
+  UI.fechSel = g; render();
+}
 function togFech(n) {
   if (!UI.fechSel) UI.fechSel = fechPadrao();
   if (UI.fechSel.has(n)) UI.fechSel.delete(n);
@@ -1056,12 +1066,15 @@ async function copiar(t) { try { await navigator.clipboard.writeText(t); toast('
 
 function fechamentoHTML(qtd) {
   if (!UI.fechSel) UI.fechSel = fechPadrao();
-  const n = UI.fechSel.size;
-  return `<h3>🎯 Fechamento condicional (18 dezenas)</h3>
-    <p class="mu" style="margin:0 0 8px">Escolha um grupo de 18 dezenas: os jogos são montados só com elas. Depois de gerar, o app calcula por enumeração exata a garantia real do lote (ex.: "se 14+ das sorteadas caírem no grupo, pelo menos um jogo faz 13+"). A condição em si tem chance de ≈ ${pct2(P_COND_FECH)} por concurso — garantia condicional, não promessa de prêmio.</p>
-    <div class="vol">${Array.from({ length: 25 }, (_, i) => `<button class="${UI.fechSel.has(i + 1) ? 'on' : ''}" onclick="togFech(${i + 1})">${pad(i + 1)}</button>`).join('')}</div>
-    <p class="mu" style="margin:4px 0 8px">${n}/18 dezenas no grupo${n === 18 ? '' : ' — escolha ' + (18 - n) + ' a mais'}</p>
-    <button class="btn sec" id="fechBtn" ${n === 18 ? '' : 'disabled'} onclick="gerarFechUI()">Gerar fechamento · ${qtd} jogo(s) · ${brl(qtd * S.cfg.preco)}</button>
+  const n = UI.fechSel.size, grupo = [...UI.fechSel].sort((a, b) => a - b);
+  return `<h3>🎯 Fechamento automático (18 dezenas)</h3>
+    <p class="mu" style="margin:0 0 8px">O app escolhe sozinho um grupo de 18 dezenas e monta os jogos só com elas, combinadas para cobrir o máximo possível. Se 14 ou mais das sorteadas caírem nesse grupo, pelo menos um jogo faz 13+ (com 50 jogos ou mais; a garantia exata do lote aparece depois de gerar). A condição em si tem chance de ≈ ${pct2(P_COND_FECH)} por concurso — garantia condicional, não promessa de prêmio.</p>
+    <p style="margin:0 0 8px"><span class="mu">Grupo que o app escolheu:</span><br><b>${grupo.map(pad).join(' ')}</b></p>
+    <button class="btn sec" id="fechBtn" ${n === 18 ? '' : 'disabled'} onclick="gerarFechUI()">Gerar fechamento automático · ${qtd} jogo(s) · ${brl(qtd * S.cfg.preco)}</button>
+    <div class="row" style="margin-top:8px"><button class="lnk" onclick="outroGrupoFech()">🔄 App escolher outro grupo</button></div>
+    <details style="margin-top:8px"><summary class="mu">Ajustar o grupo na mão (opcional)</summary>
+    <div class="vol" style="margin-top:8px">${Array.from({ length: 25 }, (_, i) => `<button class="${UI.fechSel.has(i + 1) ? 'on' : ''}" onclick="togFech(${i + 1})">${pad(i + 1)}</button>`).join('')}</div>
+    <p class="mu" style="margin:4px 0 0">${n}/18 dezenas no grupo${n === 18 ? '' : ' — escolha ' + (18 - n) + ' a mais'}</p></details>
     <p class="mu" id="fechProg" style="margin:6px 0 0"></p>`;
 }
 function vJogar() {
