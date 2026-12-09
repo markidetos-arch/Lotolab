@@ -173,7 +173,7 @@ function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.class
 
 /* ================= estado ================= */
 const KEY = 'lotolab-v1';
-const VERSAO = 33; // acompanha o cache do sw.js (lotolab-v33)
+const VERSAO = 34; // acompanha o cache do sw.js (lotolab-v34)
 const DEF = () => ({ draws: [], rounds: [], score: {}, bt: null, prevs: [], cfg: { jogos: 2, preco: 3.5, p11: 7, p12: 14, p13: 35, p14: 1500, p15: 1500000, janela: 20, prevFix: 13, limite: 0, fecha: 20, fechaVesp: 22 } });
 const okData = v => typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v : null;
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -1109,8 +1109,7 @@ function vJogar() {
     <div class="row" style="flex-wrap:nowrap"><input type="number" id="qtdInput" inputmode="numeric" min="1" max="200" value="${qtd}" style="width:90px" oninput="qtdLabel(this)">
     <button class="btn" id="gbtn" onclick="gerarMais()">Gerar ${qtd} jogo(s) · ${brl(qtd * S.cfg.preco)}</button></div>
     <p class="mu mixprev" id="mixprev">🧩 ${misturaTxt(qtd)}</p>
-    ${orcamentoHTML(qtd)}
-    ${fechamentoHTML(qtd)}`;
+    ${orcamentoHTML(qtd)}`;
   const novos = r ? r.lotes.filter(l => l.jogos.some(j => j.st === 'novo')) : [];
   for (const l of novos) {
     const js = l.jogos.map((j, i) => [j, i]).filter(([j]) => j.st === 'novo'), nSel = js.filter(([j]) => j.sel).length, t = UI.teim[l.id] || 1, aberto = !!UI.aberto[l.id];
