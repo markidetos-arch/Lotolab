@@ -173,7 +173,7 @@ function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.class
 
 /* ================= estado ================= */
 const KEY = 'lotolab-v1';
-const VERSAO = 31; // acompanha o cache do sw.js (lotolab-v31)
+const VERSAO = 32; // acompanha o cache do sw.js (lotolab-v32)
 const DEF = () => ({ draws: [], rounds: [], score: {}, bt: null, prevs: [], cfg: { jogos: 2, preco: 3.5, p11: 7, p12: 14, p13: 35, p14: 1500, p15: 1500000, janela: 20, prevFix: 13, limite: 0, fecha: 20, fechaVesp: 22 } });
 const okData = v => typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v : null;
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -878,6 +878,7 @@ function selTodos(rid, lid, v) { const [, l] = findL(rid, lid); l.jogos.forEach(
 const TEIM = [1, 3, 6, 9, 12, 18, 24];
 // confirmar o lote fechado: marca todos os jogos novos e salva para apostar
 function confirmarLote(rid, lid) { const [, l] = findL(rid, lid); l.jogos.forEach(j => { if (j.st === 'novo') j.sel = true; }); guardar(rid, lid, 'salvo'); }
+function rascunhoLote(rid, lid) { const [, l] = findL(rid, lid); l.jogos.forEach(j => { if (j.st === 'novo') j.sel = true; }); guardar(rid, lid, 'rasc'); }
 function fechPadrao() {
   // grupo inicial: as 15 do último sorteio + as 3 mais frequentes fora dele
   const h = hist(), ult = S.draws.at(-1) ? S.draws.at(-1).n.slice() : [];
@@ -1108,6 +1109,7 @@ function vJogar() {
       ${coberturaHTML(js.map(([j]) => j.m), S.cfg.preco)}
       <label class="f">🔁 Teimosinha (repetir a aposta)</label><select onchange="UI.teim[${l.id}]=+this.value;render()">${TEIM.map(v => `<option value="${v}" ${v === t ? 'selected' : ''}>${v === 1 ? 'Só este concurso' : `${v} concursos (${c} a ${c + v - 1})`}</option>`).join('')}</select>
       <div class="grid2" style="margin-top:10px"><button class="btn" onclick="confirmarLote(${r.id},${l.id})">Confirmar lote · ${brl(js.length * S.cfg.preco * t)}</button><button class="btn sec" onclick="UI.aberto[${l.id}]=!UI.aberto[${l.id}];render()">${aberto ? 'Fechar pasta' : 'Abrir e ver'}</button></div>
+      ${aberto ? '' : `<button class="btn sec" style="margin-top:8px;width:100%" onclick="rascunhoLote(${r.id},${l.id})">Guardar lote como rascunho (${js.length})</button>`}
       ${aberto ? `<div class="row sp" style="margin-top:12px"><b>Jogos do lote</b><span><button class="lnk" onclick="selTodos(${r.id},${l.id},true)">marcar todos</button> · <button class="lnk" onclick="selTodos(${r.id},${l.id},false)">nenhum</button></span></div>
       ${js.map(([j, i], n) => `<div class="game cand ${j.sel ? 'sel' : ''}" onclick="selJ(${r.id},${l.id},${i})"><div class="lbl"><span>${j.sel ? '☑' : '☐'} Jogo ${n + 1}</span>${j.e ? `<span class="estr">${SN(j.e)}</span>` : ''}</div>${balls(j.m)}</div>`).join('')}
       <button class="btn" style="margin-top:10px" ${nSel ? '' : 'disabled'} onclick="guardar(${r.id},${l.id},'salvo')">Salvar ${nSel} marcados para apostar · ${brl(nSel * S.cfg.preco * t)}${t > 1 ? ` (🔁 ${t}×)` : ''}</button>
