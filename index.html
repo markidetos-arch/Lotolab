@@ -173,7 +173,7 @@ function toast(t, ms = 2200) { const e = $('#toast'); e.textContent = t; e.class
 
 /* ================= estado ================= */
 const KEY = 'lotolab-v1';
-const VERSAO = 38; // acompanha o cache do sw.js (lotolab-v38)
+const VERSAO = 39; // acompanha o cache do sw.js (lotolab-v39)
 const DEF = () => ({ draws: [], rounds: [], score: {}, bt: null, prevs: [], cfg: { jogos: 2, preco: 3.5, p11: 7, p12: 14, p13: 35, p14: 1500, p15: 1500000, janela: 20, prevFix: 13, limite: 0, fecha: 20, fechaVesp: 22 } });
 const okData = v => typeof v === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v : null;
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, ch => '&#' + ch.charCodeAt(0) + ';');
@@ -497,13 +497,32 @@ function gerar(h, sid, k, excl = [], sc = S.score, viz = []) {
   // várias dezenas da previsão, então o limite acompanha (13 ou 14). Ordem de prioridade se não der para cumprir tudo:
   // 1º sem repetir jogo, 2º dentro dos filtros, 3º pouca sobreposição. Se não der, gera menos jogos (e avisa) em vez de sair dos filtros
   const lim = P ? Math.max(12, Math.min(14, Math.trunc(S.cfg.prevFix || 13))) : 12, ex = new Set(excl), out = [], tem = new Set(); let g = 0;
-  while (out.length < k && g < 30000) {
-    g++; const m = P ? amostraPrev(P) : L ? amostraPar(h, L) : amostra(w);
-    if (tem.has(m) || ex.has(m)) continue;
-    if (R && !passa(m, R, h)) continue;
-    // viz = jogos de outras estratégias no mesmo grupo (mistura): também não podem ficar parecidos demais
-    if (g < 15000 && (out.some(o => pop(o & m) > lim) || viz.some(o => pop(o & m) > 12))) continue;
-    out.push(m); tem.add(m);
+  // v39: equilíbrio de dezenas dentro do lote. Em vez de aceitar o primeiro
+  // candidato que passa nos filtros, gera alguns candidatos da própria
+  // estratégia e fica com o que menos repete as dezenas já usadas no lote
+  // (viz entra na conta: o equilíbrio é do lote inteiro, não por estratégia).
+  // Os pesos da estratégia continuam mandando em quais dezenas tendem a
+  // aparecer; o equilíbrio só evita o lote apostar tudo num grupo só e
+  // deixar outro descoberto. Não muda a média esperada de 9,0 por jogo.
+  const freq = Array(26).fill(0);
+  for (const o of viz) for (let i = 1; i <= 25; i++) if (o & (1 << (i - 1))) freq[i]++;
+  const tentativas = k > 50 ? 8 : 14;
+  while (out.length < k && g < 60000) {
+    let best = null, bs = Infinity;
+    for (let t = 0; t < tentativas && g < 60000; t++) {
+      g++; const m = P ? amostraPrev(P) : L ? amostraPar(h, L) : amostra(w);
+      if (tem.has(m) || ex.has(m)) continue;
+      if (R && !passa(m, R, h)) continue;
+      // viz = jogos de outras estratégias no mesmo grupo (mistura): também não podem ficar parecidos demais
+      if (g < 30000 && (out.some(o => pop(o & m) > lim) || viz.some(o => pop(o & m) > 12))) continue;
+      let sf = 0; for (let i = 1; i <= 25; i++) if (m & (1 << (i - 1))) sf += freq[i];
+      let ov = 0; for (const o of out) ov += Math.max(0, pop(o & m) - 9);
+      const score = sf + ov * 2 + Math.random() * 0.5;
+      if (score < bs) { bs = score; best = m; }
+    }
+    if (!best) continue;
+    out.push(best); tem.add(best);
+    for (let i = 1; i <= 25; i++) if (best & (1 << (i - 1))) freq[i]++;
   }
   return out;
 }
